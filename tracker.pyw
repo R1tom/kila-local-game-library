@@ -365,6 +365,15 @@ class Tracker:
         except Exception:
             log.error("background task failed:\n%s", traceback.format_exc())
 
+    def wrapup_check(self):
+        """Each December (wrapup.AUTO_DAY) make the year's Wrap-Up and say so; also freeze finished years."""
+        import wrapup
+        year = wrapup.auto()
+        if year:
+            toast(f"Your {year} Wrap-Up is ready",
+                  "Your year in games: hours, top games, records and rarest achievements. "
+                  "Open KILA Local Game Library to watch it.")
+
     def refresh_loop(self):
         while True:
             while self.active:  # never scan drives / go online mid-game: wait until it ends
@@ -372,6 +381,7 @@ class Tracker:
             self.refreshing = True
             self.safe(lambda: core.full_refresh(self.cfg))
             self.refreshing = False
+            self.safe(self.wrapup_check)
             self.games_at = 0
             time.sleep(REFRESH_EVERY)
 

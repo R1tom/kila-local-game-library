@@ -72,6 +72,7 @@ function show(view) {
 }
 $$("nav button").forEach(b => b.onclick = () => {
   const v = b.dataset.view;
+  if (v === "wrapup") return openWrapUp();
   show(v);
   if (v === "library") loadLibrary();
   if (v === "activity") loadActivity();
@@ -710,8 +711,10 @@ window.addEventListener("pywebviewready", async () => {
   await loadLibrary();
   const [h, y] = location.hash.slice(1).split("@");
   if (h.startsWith("game=")) await openGame(h.slice(5));
+  else if (h.startsWith("wrapup")) { const [wy, ws] = h.slice(7).split(":"); openWrapUp(+wy || null, ws ? +ws : null); }
   else if (["activity", "settings"].includes(h)) $(`nav button[data-view=${h}]`).click();
   else if (["notinst", "all", "played", "ach", "perfect", "none", "hidden"].includes(h)) { S.filter = h; syncFilterUi(); renderLibrary(); }
   if (y) setTimeout(() => $("#main").scrollTop = +y, 400);
+  if (!h) { const wy = await api("wrapup_pending"); if (wy) openWrapUp(wy); }  // a new yearly Wrap-Up opens by itself once
   poll();
 });

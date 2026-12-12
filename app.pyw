@@ -116,6 +116,56 @@ def start_tracker():
     return True
 
 
+def grab_window_client():
+    """PIL image of this app window's client area (the web page), via PrintWindow so it works even if covered."""
+    from ctypes import wintypes
+    from PIL import Image
+    u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
+    hwnd = 0
+    pid = os.getpid()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def enum(h, _):
+        nonlocal hwnd
+        p = wintypes.DWORD()
+        u32.GetWindowThreadProcessId(h, ctypes.byref(p))
+        if p.value == pid and u32.IsWindowVisible(h):
+            buf = ctypes.create_unicode_buffer(256)
+            u32.GetWindowTextW(h, buf, 256)
+            if buf.value == "KILA Local Game Library":
+                hwnd = h
+                return False
+        return True
+    u32.EnumWindows(enum, 0)
+    if not hwnd:
+        return None
+    r = wintypes.RECT()
+    u32.GetClientRect(hwnd, ctypes.byref(r))
+    w, h = r.right, r.bottom
+    if w <= 0 or h <= 0:
+        return None
+    hdc = u32.GetDC(hwnd)
+    mdc = g32.CreateCompatibleDC(hdc)
+    bmp = g32.CreateCompatibleBitmap(hdc, w, h)
+    old = g32.SelectObject(mdc, bmp)
+    try:
+        u32.PrintWindow(hwnd, mdc, 3)  # PW_CLIENTONLY | PW_RENDERFULLCONTENT (needed for WebView2)
+
+        class BIH(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_uint32), ("w", ctypes.c_int32), ("h", ctypes.c_int32), ("planes", ctypes.c_uint16),
+                        ("bits", ctypes.c_uint16), ("comp", ctypes.c_uint32), ("img", ctypes.c_uint32), ("xp", ctypes.c_int32),
+                        ("yp", ctypes.c_int32), ("used", ctypes.c_uint32), ("imp", ctypes.c_uint32)]
+        bi = BIH(40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        g32.GetDIBits(mdc, bmp, 0, h, buf, ctypes.byref(bi), 0)
+        return Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1).copy()
+    finally:
+        g32.SelectObject(mdc, old)
+        g32.DeleteObject(bmp)
+        g32.DeleteDC(mdc)
+        u32.ReleaseDC(hwnd, hdc)
+
+
 def make_shortcut(lnk, target, args, icon, workdir):
     ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);"
           "$s.TargetPath=$env:TGT;$s.Arguments=$env:ARGS;$s.WorkingDirectory=$env:WD;"
@@ -241,6 +291,62 @@ class Api:
         return {"days": days, "daily": daily, "names": names, "covers": covers, "sessions": count,
                 "top": sorted(([g, s] for g, s in per_game.items()), key=lambda x: -x[1]),
                 "unlocks": unlocks, "longest": longest}
+
+    def wrapup(self, year=None):
+        import wrapup
+        y = int(year or dt.datetime.now().year)
+        wrapup.mark_seen(y)
+        return wrapup.get(y, img_url)
+
+    def wrapup_pending(self):
+        import wrapup
+        return wrapup.pending()
+
+    def pick_wrapup_folder(self, year):
+        """Ask where to save the whole Wrap-Up; makes '<chosen>\\KILA Wrap-Up <year>' and puts the data copy in it."""
+        import wrapup
+        pics = Path(os.environ.get("USERPROFILE", "")) / "Pictures"
+        res = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=str(pics if pics.is_dir() else core.HERE))
+        if not res:
+            return None
+        base = Path(res if isinstance(res, str) else res[0])
+        out = base / f"KILA Wrap-Up {int(year)}"
+        n = 2
+        while out.exists() and any(out.iterdir()):
+            out = base / f"KILA Wrap-Up {int(year)} ({n})"
+            n += 1
+        out.mkdir(parents=True, exist_ok=True)
+        snap = wrapup.load_snapshot(year)
+        if snap:
+            (out / f"wrapup-{int(year)}-data.json").write_text(json.dumps(snap, ensure_ascii=False, indent=1), encoding="utf-8")
+        return str(out)
+
+    def save_wrapup_image(self, rect=None, page_w=0, name="Wrap-Up", folder=None):
+        """Capture the window's page area (optionally cropped to rect, in CSS px) and save it as a PNG."""
+        img = grab_window_client()
+        if img is None:
+            return {"ok": False, "error": "Couldn't capture the window."}
+        if rect and page_w:
+            k = img.width / float(page_w)
+            box = [int(round(v * k)) for v in (rect["x"], rect["y"], rect["x"] + rect["w"], rect["y"] + rect["h"])]
+            box = [max(0, box[0]), max(0, box[1]), min(img.width, box[2]), min(img.height, box[3])]
+            img = img.crop(box)
+        pics = Path(os.environ.get("USERPROFILE", "")) / "Pictures"
+        safe = "".join(ch for ch in name if ch not in '\\/:*?"<>|').strip() or "Wrap-Up"
+        if folder:
+            out = Path(folder) / f"{safe}.png"
+            img.save(out, "PNG")
+            return {"ok": True, "path": str(out), "w": img.width, "h": img.height}
+        res = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=str(pics if pics.is_dir() else core.HERE),
+                                              save_filename=f"{safe}.png", file_types=("PNG image (*.png)",))
+        if not res:
+            return {"ok": False}
+        out = Path(res if isinstance(res, str) else res[0])
+        if out.suffix.lower() != ".png":
+            out = out.with_suffix(".png")
+        img.save(out, "PNG")
+        log.info("wrap-up image saved: %s (%dx%d)", out, img.width, img.height)
+        return {"ok": True, "path": str(out), "w": img.width, "h": img.height}
 
     # -------- background tasks
     def status(self):

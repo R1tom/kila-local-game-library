@@ -46,6 +46,21 @@ It runs quietly in the background. When a game starts it records the session and
 ![Launch pop-up](docs/launch-popup.png)
 ![Achievement pop-up](docs/achievement-popup.png)
 
+### Year Wrap-Up
+A full-screen story of your year in games, built only from what the app tracked:
+- total hours, sessions, days played, average session and a wall of every game you played
+- your game of the year and top 5, a month-by-month chart with each month's top game, a 24-hour clock and weekday chart
+- records: longest session, busiest day, longest daily streak
+- achievements by rarity (ultra rare / rare / uncommon / common), your 6 rarest unlocks, 100% completions
+- first and most recent sessions, your "gamer type", and a summary card
+
+Use the right/left side or ← → to move, Space to pause, Esc to close. **S** saves the current slide as a PNG, **A** saves the whole Wrap-Up (every slide, the summary card and a JSON copy of the stats) into a folder you pick.
+
+Every year on **12 December** the tracker makes that year's Wrap-Up and shows a notification; the app opens it by itself the next time you start it. Finished years are frozen in `data\wrapups\<year>.json`, so old Wrap-Ups stay the same even after you remove games. Pick any year from the menu at the top right.
+
+![Year Wrap-Up](docs/wrapup.png)
+![Rarest unlocks](docs/wrapup-rare.png)
+
 ### In-game overlay (AMD Radeon)
 Press the **controller's PS / Xbox (Guide) button** or **Alt+G** while a game runs:
 - **Performance:** FPS and a frame-time graph straight from the AMD driver (the same numbers Adrenalin shows).
@@ -121,10 +136,12 @@ Several programs fight over the PS / Xbox button and over the top of the screen.
 | `game_overlay.pyw` | the in-game overlay (started at logon) |
 | `adlx.py` / `adl_profiles.py` / `adrenalin_blb.py` | AMD driver stats, and reading / writing Adrenalin's per-game settings |
 | `core.py` | engine: game discovery, database, achievement sources |
+| `wrapup.py` | Year Wrap-Up stats and yearly snapshots |
 | `overlay.py` | the pop-ups (`venv\Scripts\python.exe overlay.py` shows a test) |
 | `config.json` | your settings (created on first run, also editable in the app) |
 | `data\tracker.db` | SQLite database: games, sessions, achievements, unlocks |
 | `data\cache\` | downloaded covers and achievement icons |
+| `data\wrapups\` | saved Year Wrap-Ups, one JSON per year |
 | `data\*.log` | log files |
 
 Debug the window with `venv\Scripts\python.exe app.pyw --debug` (opens the WebView dev tools).
@@ -142,6 +159,11 @@ Everything stays on your PC. The app only connects to the internet to download g
 Not affiliated with AMD, Valve, Microsoft or Epic Games. AMD, Radeon and Adrenalin are trademarks of Advanced Micro Devices. Game names, covers and achievement data belong to their respective owners and are downloaded on your PC at run time; none are included in this repository. The overlay edits Adrenalin's per-game profile file only through same-size in-place changes, with a backup first; use it at your own risk.
 
 ## Changelog
+
+**2.1.0**
+- New **Year Wrap-Up**: a full-screen, story-style look back at your year with game art, playtime, records, achievement rarity and your gamer type.
+- Save one slide, the summary card or the whole Wrap-Up as images (plus a JSON copy of the stats).
+- Made automatically every 12 December with a notification; finished years are kept as frozen snapshots.
 
 **2.0.0**
 - Renamed from Local Game Genesys to **KILA Local Game Library**, now made for AMD Radeon PCs.
